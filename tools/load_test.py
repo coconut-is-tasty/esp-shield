@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""load_test.py - Concurrency / ID-crossing test for ESP-hole. STDLIB ONLY.
+"""load_test.py - Concurrency / ID-crossing test for esp-hole. STDLIB ONLY.
 
 Sends N concurrent queries with distinct names and unique transaction IDs,
 verifies every response maps back to the correct ID, and measures latency of

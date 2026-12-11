@@ -1,5 +1,5 @@
 /*
- * ESP-hole - M3 sketch for Seeed XIAO ESP32-C5.
+ * esp-shield - M3 sketch for Seeed XIAO ESP32-C5.
  *
  * Wi-Fi STA (static IP) + UDP:53 sinkhole (forward/relay, ID rewrite, PSRAM LRU
  * cache) + TCP:53 relay + LAN admin server (:8080 /stats, /upload).
@@ -10,6 +10,7 @@
  *   - Wi-Fi-loss detection with reconnect + restart fallback
  *   - daily reboot fallback
  *
+ * Repo: https://github.com/coconut-is-tasty/esp-shield
  * Static IP / Wi-Fi / upload token come from secrets.h (copy the example).
  */
 #include <Arduino.h>
@@ -124,7 +125,7 @@ void setup() {
   delay(600);
   g_boot_ms = millis();
   Serial.println();
-  Serial.println("=== ESP-hole M3 (XIAO ESP32-C5) ===");
+  Serial.println("=== esp-shield M3 (XIAO ESP32-C5) ===");
   Serial.printf("[sys] cores=%d freq=%u MHz\n", ESP.getChipCores(),
                 (unsigned)ESP.getCpuFreqMHz());
 
@@ -158,7 +159,7 @@ void setup() {
   wdt_cfg.trigger_panic = true;
   esp_task_wdt_init(&wdt_cfg);
   esp_task_wdt_add(NULL); /* subscribe the current (loop) task */
-  Serial.printf("[ready] ESP-hole serving UDP:53 + TCP:53, admin :8080\n");
+  Serial.printf("[ready] esp-shield serving UDP:53 + TCP:53, admin :8080\n");
 }
 
 void loop() {
