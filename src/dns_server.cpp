@@ -4,14 +4,22 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
+/* Arduino's IPAddress.h declares INADDR_NONE/INADDR_ANY; lwIP also #defines them.
+ * Clear the Arduino identifiers so lwIP's macros expand cleanly. */
+#undef INADDR_NONE
+#undef INADDR_ANY
+#undef INADDR_BROADCAST
+#undef INADDR_LOOPBACK
+
+#include <lwip/sockets.h>
+#include <lwip/inet.h>
 
 #include "blocklist_lookup.h"
 #include "blocklist_store.h"
 #include "dns_parser.h"
 #include "hash.h"
-
-#include <lwip/sockets.h>
-#include <lwip/inet.h>
+#include "tcp_relay.h"
+#include "admin_http.h"
 
 #include <string.h>
 
@@ -151,7 +159,7 @@ int dns_server_init(void) {
     memset(&bind_addr, 0, sizeof(bind_addr));
     bind_addr.sin_family = AF_INET;
     bind_addr.sin_port = htons(53);
-    bind_addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    bind_addr.sin_addr.s_addr = IPADDR_ANY;
     if (bind(s_sock_client, (struct sockaddr *)&bind_addr, sizeof(bind_addr)) < 0) {
         Serial.printf("[dns] bind :53 failed: %d\n", errno);
         close(s_sock_client);
@@ -312,18 +320,27 @@ static void handle_upstream(const uint8_t *buf, size_t len) {
 void dns_server_poll(void) {
     if (s_sock_client < 0 || s_sock_up < 0) return;
 
-    fd_set rfds;
+    fd_set rfds, wfds;
     FD_ZERO(&rfds);
+    FD_ZERO(&wfds);
     if (s_sock_client >= 0) FD_SET(s_sock_client, &rfds);
     if (s_sock_up >= 0) FD_SET(s_sock_up, &rfds);
+
+    int maxfd = (s_sock_client > s_sock_up ? s_sock_client : s_sock_up) + 1;
+
+    /* TCP:53 relay and admin HTTP add their fds and may raise maxfd. */
+    int t = tcp_relay_fdset(&rfds, &wfds);
+    if (t > maxfd) maxfd = t + 1;
+    t = admin_http_fdset(&rfds, &wfds);
+    if (t > maxfd) maxfd = t + 1;
 
     struct timeval tv;
     tv.tv_sec = 0;
     tv.tv_usec = 20000;   /* 20 ms */
 
-    int maxfd = (s_sock_client > s_sock_up ? s_sock_client : s_sock_up) + 1;
-    int rc = select(maxfd, &rfds, NULL, NULL, &tv);
-    if (rc <= 0) return;
+    int rc = select(maxfd, &rfds, &wfds, NULL, &tv);
+    if (rc < 0) return;
+    if (rc == 0) return;
 
     static uint8_t rbuf[UDP_BUF_SIZE];
 
@@ -340,6 +357,11 @@ void dns_server_poll(void) {
         int n = recvfrom(s_sock_up, rbuf, sizeof(rbuf), 0, (struct sockaddr *)&from, &fl);
         if (n > 0) handle_upstream(rbuf, (size_t)n);
     }
+
+    /* Service TCP relay and admin HTTP with the same readiness sets. */
+    fd_set r2 = rfds, w2 = wfds;
+    tcp_relay_poll(&r2, &w2);
+    admin_http_poll(&rfds, &wfds);
 }
 
 void dns_server_stats(dns_stats *out) {

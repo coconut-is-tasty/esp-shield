@@ -6,6 +6,7 @@
 
 #include "../src/blocklist_lookup.h"
 #include "../src/dns_parser.h"
+#include "../src/flash_upload.h"
 #include "../src/hash.h"
 
 static int g_fail = 0;
@@ -214,6 +215,55 @@ static void test_min_ttl(void) {
   CHECK(dns_min_ttl(hdr, sizeof(hdr), 777) == 777);
 }
 
+static void test_flash_upload(void) {
+  /* Valid image: header + 2 sorted hashes. */
+  uint8_t img[16 + 16];
+  memcpy(img, "ESPH", 4);
+  uint32_t ver = 1, cnt = 2, rsv = 0;
+  memcpy(img + 4, &ver, 4);
+  memcpy(img + 8, &cnt, 4);
+  memcpy(img + 12, &rsv, 4);
+  uint64_t h0 = 0x10, h1 = 0x20;
+  memcpy(img + 16, &h0, 8);
+  memcpy(img + 24, &h1, 8);
+  fu_plan plan;
+  CHECK(flash_upload_plan(img, sizeof(img), 0x5F0000, &plan) == FU_OK);
+  CHECK(plan.count == 2 && plan.version == 1);
+  CHECK(plan.write_bytes == sizeof(img));
+  CHECK(plan.erase_bytes == FU_SECTOR); /* 32 bytes -> one 4KB sector */
+
+  /* bad magic */
+  uint8_t bad[32];
+  memcpy(bad, img, 32);
+  bad[0] = 'X';
+  CHECK(flash_upload_plan(bad, 32, 0x5F0000, &plan) == FU_ERR_BAD_MAGIC);
+
+  /* length mismatch: count says 2 but only 8 bytes of hashes */
+  CHECK(flash_upload_plan(img, 24, 0x5F0000, &plan) == FU_ERR_BAD_LENGTH);
+
+  /* not sorted: h0 > h1 */
+  uint8_t uns[32];
+  memcpy(uns, img, 32);
+  uint64_t big = 0x99, small = 0x01;
+  memcpy(uns + 16, &big, 8);
+  memcpy(uns + 24, &small, 8);
+  CHECK(flash_upload_plan(uns, 32, 0x5F0000, &plan) == FU_ERR_NOT_SORTED);
+
+  /* too big for partition */
+  CHECK(flash_upload_plan(img, sizeof(img), 16, &plan) == FU_ERR_TOO_BIG);
+
+  /* erase round-up */
+  CHECK(flash_upload_erase_bytes(1) == FU_SECTOR);
+  CHECK(flash_upload_erase_bytes(4096) == 4096);
+  CHECK(flash_upload_erase_bytes(4097) == 8192);
+  CHECK(flash_upload_erase_bytes(701448) == 704512);
+
+  /* token compare */
+  CHECK(fu_token_eq("secret", 6, "secret", 6) == 1);
+  CHECK(fu_token_eq("secret", 6, "secreT", 6) == 0);
+  CHECK(fu_token_eq("sec", 3, "secret", 6) == 0);
+}
+
 int main(void) {
   printf("== test_fnv_parity ==\n");
   test_fnv_parity();
@@ -229,6 +279,8 @@ int main(void) {
   test_header_validate();
   printf("== test_min_ttl ==\n");
   test_min_ttl();
+  printf("== test_flash_upload ==\n");
+  test_flash_upload();
   if (g_fail) {
     printf("\n%d CHECK(S) FAILED\n", g_fail);
     return 1;

@@ -1,11 +1,13 @@
 /* blocklist_store.c - Device glue: mmap the "blocks" partition, serialized lookup. */
 #include "blocklist_store.h"
 #include "blocklist_lookup.h"
+#include "flash_upload.h"
 
 #include <Arduino.h>
 #include <esp_partition.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
+#include <string.h>
 
 static const esp_partition_t *s_part = NULL;
 static esp_partition_mmap_handle_t s_mmap_handle = 0;
@@ -83,4 +85,72 @@ int blocklist_store_lookup_suffix(const char *norm_name) {
 
     if (s_lock) xSemaphoreGive(s_lock);
     return hit;
+}
+
+/* Remap the partition from scratch (caller MUST hold s_lock). */
+static int remap_locked(void) {
+    const void *ptr = NULL;
+    esp_err_t err = esp_partition_mmap(s_part, 0, s_part->size,
+                                       ESP_PARTITION_MMAP_DATA, &ptr, &s_mmap_handle);
+    if (err != ESP_OK || !ptr) { s_mmap_base = NULL; s_table = NULL; s_count = 0; return -1; }
+    s_mmap_base = (const uint8_t *)ptr;
+    bl_info info;
+    uint32_t count = blocklist_validate(s_mmap_base, s_part->size, &info);
+    if (count == 0) { s_table = NULL; s_count = 0; return -1; }
+    s_table = (const uint64_t *)(s_mmap_base + BL_HEADER_SIZE);
+    s_count = count;
+    return 0;
+}
+
+int blocklist_store_update(const uint8_t *img, size_t len) {
+    ensure_lock();
+    if (!s_part) return -3;
+    if (!img || len == 0) return -1;
+
+    fu_plan plan;
+    if (flash_upload_plan(img, len, s_part->size, &plan) != FU_OK) return -2;
+
+    if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY);
+
+    /* 1) Unmap so no lookup can see a half-written region. */
+    if (s_mmap_base) {
+        esp_partition_munmap(s_mmap_handle);
+        s_mmap_base = NULL;
+        s_table = NULL;
+        s_count = 0;
+    }
+
+    /* 2) Erase sector-aligned region. */
+    esp_err_t err = esp_partition_erase_range(s_part, 0, plan.erase_bytes);
+    if (err != ESP_OK) {
+        Serial.printf("[blocklist] erase failed: %d\n", (int)err);
+        remap_locked(); /* restore whatever was there */
+        if (s_lock) xSemaphoreGive(s_lock);
+        return -4;
+    }
+
+    /* 3) Write in chunks (esp_partition_write handles alignment). */
+    const size_t chunk = 4096;
+    for (size_t off = 0; off < len; off += chunk) {
+        size_t n = (len - off < chunk) ? (len - off) : chunk;
+        err = esp_partition_write(s_part, off, img + off, n);
+        if (err != ESP_OK) {
+            Serial.printf("[blocklist] write failed @%u: %d\n", (unsigned)off, (int)err);
+            remap_locked();
+            if (s_lock) xSemaphoreGive(s_lock);
+            return -5;
+        }
+    }
+
+    /* 4) Re-map and re-validate. */
+    int r = remap_locked();
+    if (s_lock) xSemaphoreGive(s_lock);
+
+    if (r == 0) {
+        Serial.printf("[blocklist] uploaded %u hashes (%u bytes, v%u)\n",
+                      (unsigned)plan.count, (unsigned)plan.write_bytes, (unsigned)plan.version);
+        return 0;
+    }
+    Serial.println("[blocklist] post-write validation FAILED");
+    return -6;
 }

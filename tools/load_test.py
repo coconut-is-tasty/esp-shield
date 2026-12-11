@@ -18,6 +18,18 @@ import threading
 import time
 
 
+def parse_duration(s: str) -> float:
+    s = s.strip().lower()
+    mult = 1
+    if s.endswith("h"):
+        mult, s = 3600, s[:-1]
+    elif s.endswith("m"):
+        mult, s = 60, s[:-1]
+    elif s.endswith("s"):
+        mult, s = 1, s[:-1]
+    return float(s) * mult
+
+
 def build_query(name: str, qtype: int, txid: int) -> bytes:
     hdr = struct.pack("!HHHHHH", txid, 0x0100, 1, 0, 0, 0)  # RD=1
     q = b""
@@ -36,7 +48,13 @@ def main() -> int:
     ap.add_argument("--blocked", default="doubleclick.net")
     ap.add_argument("--plain", default="example.com")
     ap.add_argument("--port", type=int, default=53)
+    ap.add_argument("--duration", default=None,
+                    help="soak mode, e.g. 24h, 30m, 90s (overrides --count)")
     args = ap.parse_args()
+
+    duration_s = None
+    if args.duration:
+        duration_s = parse_duration(args.duration)
 
     results = []
     lock = threading.Lock()
@@ -72,18 +90,38 @@ def main() -> int:
     while len(modes) < args.count:
         modes.append("plain")
 
-    threads = []
     start = time.time()
-    for i in range(args.count):
-        t = threading.Thread(target=one_worker, args=(i, modes[i]))
-        threads.append(t)
-        t.start()
-        if len(threads) >= args.workers:
-            for tt in threads:
-                tt.join()
-            threads = []
-    for t in threads:
-        t.join()
+    if duration_s is not None:
+        # Soak mode: keep `workers` threads busy issuing queries until the clock runs out.
+        stop_at = start + duration_s
+        idx_counter = [0]
+        idx_lock = threading.Lock()
+
+        def soak_worker():
+            while time.time() < stop_at:
+                with idx_lock:
+                    i = idx_counter[0]
+                    idx_counter[0] += 1
+                one_worker(i, "blocked" if i % 2 == 0 else "plain")
+                time.sleep(0.02)  # ~50 qps/worker cap; tune with --workers
+
+        threads = [threading.Thread(target=soak_worker) for _ in range(args.workers)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    else:
+        threads = []
+        for i in range(args.count):
+            t = threading.Thread(target=one_worker, args=(i, modes[i]))
+            threads.append(t)
+            t.start()
+            if len(threads) >= args.workers:
+                for tt in threads:
+                    tt.join()
+                threads = []
+        for t in threads:
+            t.join()
     elapsed = time.time() - start
 
     def summarize(mode):
@@ -95,7 +133,9 @@ def main() -> int:
             len(ds), ds[len(ds) // 2], p95, ds[-1])
 
     failed = [r for r in results if not r[1]]
-    print("sent=%d in %.2fs (%.1f qps)" % (args.count, elapsed, args.count / elapsed))
+    n_sent = len(results)
+    qps = (n_sent / elapsed) if elapsed > 0 else 0.0
+    print("sent=%d in %.2fs (%.1f qps)" % (n_sent, elapsed, qps))
     print("blocked:", summarize("blocked"))
     print("plain  :", summarize("plain"))
     print("ID crossings / timeouts: %d" % len(failed))

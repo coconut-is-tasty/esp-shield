@@ -5,7 +5,7 @@ dnsmasq, no Pi-hole, no third-party libraries, no TLS bloat. UDP :53 sink +
 forwarder with mandatory transaction-ID rewriting, an mmmap'd sorted FNV-1a
 blocklist (≈778k domains), and a TTL-aware LRU cache in PSRAM.
 
-**Status:** M1 + **M2 complete**. M3 (hardening) next.
+**Status:** M1 + M2 + **M3 complete** (hardening, TCP:53 relay, LAN upload).
 
 ## Hardware requirements
 - **Seeed XIAO ESP32-C5** (`ESP32-C5HR8`): single-core RISC-V @ 240 MHz, 8 MB
@@ -123,6 +123,36 @@ dig @<ip> TYPE65 doubleclick.net +short # empty (NODATA)
 dig @<ip> use-application-dns.net       # NXDOMAIN
 ```
 
+## Admin server (:8080) — M3
+
+Hand-rolled HTTP/1.0, no TLS, no web UI.
+
+- `GET /stats` → JSON: `queries, blocked, forwarded, forwarded_ok, cached, errors,
+  blocklist, heap_free, psram_free, psram_total, uptime_ms`.
+- `POST /upload` → replaces the blocklist partition. **Requires** header
+  `X-Blocklist-Token: <ESPHOLE_UPLOAD_TOKEN>` (set in `secrets.h`). Body is a raw
+  `blocklist.bin` (ESPH `magic` + sorted hashes). Validated **before** any flash
+  write (magic, exact length, capacity, ascending order). The update path takes
+  the same mutex as lookups and does `munmap → erase(4KB sectors) → write(chunks)
+  → re-mmap → re-validate`, so DNS never touches an unmapped pointer.
+
+```sh
+curl http://<ip>:8080/stats
+curl -X POST --data-binary @blocklist.bin \
+     -H 'X-Blocklist-Token: change-me-please' \
+     http://<ip>:8080/upload
+```
+
+## Hardening (M3)
+- **Task watchdog** (`esp_task_wdt`, 30 s) subscribed to the loop task; fed every
+  iteration.
+- **Wi-Fi-loss supervision**: reconnect every 20 s; **restart after 5 min** offline.
+- **Daily reboot** fallback (24 h uptime).
+- **TCP:53 relay**: full TCP to upstream (2-byte length prefix, up to 4 bounded
+  non-blocking connections in the main select() loop). Fixes the TC=1 gap.
+- **Flash wear**: stats are RAM-only; the *only* flash writes are blocklist
+  uploads.
+
 ## Router setup
 - **DHCP option 6**: set DNS server to the ESP-hole's static IP.
 - Give the ESP-hole a **static IP outside the DHCP pool** (set in `secrets.h`).
@@ -135,11 +165,11 @@ dig @<ip> use-application-dns.net       # NXDOMAIN
   automatically; Chrome DoH must be disabled manually.
 
 ## Known limitations (deliberate)
-- **UDP :53 only in M1/M2.** If an upstream reply sets `TC=1` (truncated), the
-  client retries over **TCP:53**, and that name **fails** until the M3 TCP relay.
+- UDP :53 is primary; **TCP:53 is relayed** (M3) so truncated (TC=1) replies now
+  work end-to-end.
 - **Same-origin ads** (YouTube / Twitch / Spotify) come from the content domain
   and are **not blockable by DNS**.
-- Watchdog, Wi-Fi-loss restart, daily reboot, LAN upload, TCP relay = **M3**.
+- Admin server has no TLS; keep it on a trusted LAN. `/upload` requires the token.
 
 ## Source layout
 ```
@@ -153,8 +183,11 @@ esp_hole/
     dns_parser.[ch]       pure C17 parse, forge, min-TTL scan
     blocklist_lookup.[ch] pure C17 header validate + binary search + suffix walk
     embedded_list.[ch]    generated M1 seed hashes
-    blocklist_store.[ch]/.cpp  device glue (mmap + mutex)
+    blocklist_store.[ch]/.cpp  device glue (mmap + mutex + safe upload swap)
     dns_server.[ch]/.cpp       device glue (lwIP select loop, pending table, PSRAM LRU)
+    flash_upload.[ch]     pure C17 upload validation + erase plan
+    tcp_relay.[ch]/.cpp   device glue: TCP:53 relay (bounded, non-blocking)
+    admin_http.[ch]/.cpp  device glue: :8080 /stats + token-auth /upload
   tools/
     gen_embedded.py       seed → embedded_list.c        (stdlib)
     make_blocklist.py     hosts → blocklist.bin (ESPH)  (stdlib)
