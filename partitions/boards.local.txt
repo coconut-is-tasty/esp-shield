@@ -1,0 +1,9 @@
+# ESP-hole board menu override for esp32:esp32:XIAO_ESP32C5 (core 3.3.12).
+# Install BOTH this file (as boards.local.txt) and custom8.csv (into tools/partitions/)
+# inside the core, then RESTART the Arduino IDE / arduino-cli daemon.
+#
+# Adds a "Custom 8MB (2MB app / 5.9MB blocks)" PartitionScheme entry.
+# Mirrors the extra keys used by the stock default_8MB scheme.
+XIAO_ESP32C5.menu.PartitionScheme.custom8=Custom 8MB (2MB app / 5.9MB blocks)
+XIAO_ESP32C5.menu.PartitionScheme.custom8.build.partitions=custom8
+XIAO_ESP32C5.menu.PartitionScheme.custom8.upload.maximum_size=2097152

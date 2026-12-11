@@ -1,0 +1,32 @@
+# --- build artifacts ---
+build/
+*.o
+*.obj
+*.elf
+*.map
+*.bin
+!releases/*.bin
+
+# --- Arduino build output ---
+*.ino.partitions.bin
+*.merged.bin
+*.bootloader.bin
+
+# --- generated / cached data (regenerate with tools/) ---
+data/
+blocklist.bin
+
+# --- local secrets (never commit real Wi-Fi creds) ---
+secrets.h
+
+# --- editors / OS ---
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# --- python ---
+__pycache__/
+*.pyc
+.venv/
+venv/

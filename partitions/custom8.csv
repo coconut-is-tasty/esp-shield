@@ -1,0 +1,19 @@
+# ESP-hole custom 8MB partition table for Seeed XIAO ESP32-C5 (8MB flash).
+#
+# Layout rationale (verified against Arduino esp32 core 3.3.12 / IDF 5.5.5):
+#   - nvs = 0x5000 (stock default_8MB size).  0x9000..0xE000.  Does NOT overlap otadata.
+#   - otadata at 0xE000 (0x2000).  Arduino's flash recipe always writes boot_app0.bin
+#     here, and boot_app0.bin contains ota_seq = 1  ->  maps to ota_0 (slot 0).
+#   - app0 single slot (ota_0) at 0x10000.  Matches stock no_ota scheme.  ota_seq=1
+#     resolves to slot 0 == ota_0.  No ota_1 is required (a stock no_ota board boots).
+#   - blocks: our blocklist data partition, subtype 0x84, re-mapped at boot (mmap).
+#   - phy_init dropped (no RF calibration partition needed for this use case).
+#
+# Sum check: 0x5F0000 (blocks) + 0x210000 (end of app0) = 0x800000 = 8 MB.
+# blocks size = 6,225,920 B = 778,240 * 8 (ceil.  minus 16-byte header -> 778,238 hashes).
+#
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xE000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x200000,
+blocks,   data, 0x84,    0x210000, 0x5F0000,

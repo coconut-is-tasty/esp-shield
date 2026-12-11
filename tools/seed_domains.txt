@@ -1,0 +1,22 @@
+# seed_domains.txt - M1 embedded blocklist seed (curated, small).
+# One lowercase domain per line. '#' comments ignored. Must contain a dot.
+doubleclick.net
+googleadservices.com
+googlesyndication.com
+googletagmanager.com
+google-analytics.com
+adservice.google.com
+pagead2.googlesyndication.com
+analytics.google.com
+scorecardresearch.com
+adnxs.com
+adsrvr.org
+criteo.com
+taboola.com
+outbrain.com
+amazon-adsystem.com
+moatads.com
+quantserve.com
+rubiconproject.com
+pubmatic.com
+openx.net
