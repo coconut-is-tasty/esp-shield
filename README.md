@@ -1,6 +1,6 @@
 <div align="center">
 
-![Header](https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=1,2,4,5,10,11,12,14,15,20,21,24,28&height=200&section=header&text=ESP%20Shield&fontSize=70&animation=twinkling&fontAlignY=35&desc=A%20Custom%20DNS%20Sinkhole%20for%20ESP32-C5&descAlignY=60&descAlign=50)
+![Header](https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=1,2,4,5,10,11,12,14,15,20,21,24,28&height=200&section=header&text=ESP%20Adblock&fontSize=70&animation=twinkling&fontAlignY=35&desc=A%20Custom%20DNS%20Sinkhole%20for%20ESP32-C5&descAlignY=60&descAlign=50)
 
 ![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&pause=1000&color=00FF00&center=true&vCenter=true&width=435&lines=Blocking+ads+at+the+DNS+level;Lightweight+and+fast;Runs+on+XIAO+ESP32-C5;No+Pi+required!)
 
@@ -112,14 +112,14 @@ CLI="/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/
 ### 1️⃣ Configure & flash the firmware
 
 ```sh
-cd esp-shield
+cd esp-adblock
 cp secrets.example.h secrets.h          # edit Wi-Fi SSID/pass, static IP, upload token
 
 CLI="/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/arduino-cli"
 FQBN="esp32:esp32:XIAO_ESP32C5:FlashSize=8M,PartitionScheme=custom8,PSRAM=enabled"
 
-"$CLI" compile --fqbn "$FQBN" --output-dir out esp-shield
-"$CLI" upload  --fqbn "$FQBN" --port /dev/cu.usbmodemXXXX esp-shield
+"$CLI" compile --fqbn "$FQBN" --output-dir out esp-adblock
+"$CLI" upload  --fqbn "$FQBN" --port /dev/cu.usbmodemXXXX esp-adblock
 ```
 
 > First time only: copy `custom8.csv` into the core's `tools/partitions/` and
@@ -147,14 +147,14 @@ On boot the firmware validates the magic and clamps
 
 ### 3️⃣ Point your network at it
 
-Set the ESP-Shield as the DNS server (see [Configuration](#️-configuration)):
+Set the ESP-Adblock as the DNS server (see [Configuration](#️-configuration)):
 
-- **Router → DHCP option 6** = the ESP-Shield's static IP.
-- Keep the ESP-Shield's **static IP outside the DHCP pool**.
+- **Router → DHCP option 6** = the ESP-Adblock's static IP.
+- Keep the ESP-Adblock's **static IP outside the DHCP pool**.
 - Disable **IPv6 RA/DHCPv6 DNS**, **Android Private DNS**, and browser **DoH**
   (the `use-application-dns.net` canary handles Firefox automatically).
 - For hardcoded resolvers (Chromecast/IoT → 8.8.8.8), add a router **DNAT rule**
-  redirecting outbound `:53` to the ESP-Shield.
+  redirecting outbound `:53` to the ESP-Adblock.
 
 ---
 
@@ -231,8 +231,8 @@ Upstream resolver is `1.1.1.1:53` (override with `-DESPHOLE_UPSTREAM_IP="x.x.x.x
 ## 📂 Source layout
 
 ```
-esp-shield/
-  esp-shield.ino            Wi-Fi STA + boot reporting (C++)
+esp-adblock/
+  esp-adblock.ino            Wi-Fi STA + boot reporting (C++)
   secrets.example.h       Wi-Fi / static IP / upload token (copy to secrets.h)
   partitions/custom8.csv  partition table
   partitions/boards.local.txt

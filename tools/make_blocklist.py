@@ -100,7 +100,7 @@ def fetch(url: str, refresh: bool, insecure: bool = False) -> str:
         print("[fetch] using cached", CACHE_PATH)
         return CACHE_PATH
     print("[fetch] downloading", url, "(one-time; will cache)")
-    req = urllib.request.Request(url, headers={"User-Agent": "esp-hole/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "esp-adblock/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             data = r.read()

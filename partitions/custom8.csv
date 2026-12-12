@@ -1,4 +1,4 @@
-# esp-shield custom 8MB partition table for Seeed XIAO ESP32-C5 (8MB flash).
+# esp-adblock custom 8MB partition table for Seeed XIAO ESP32-C5 (8MB flash).
 #
 # Layout rationale (verified against Arduino esp32 core 3.3.12 / IDF 5.5.5):
 #   - nvs = 0x5000 (stock default_8MB size).  0x9000..0xE000.  Does NOT overlap otadata.

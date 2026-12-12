@@ -1,4 +1,4 @@
-# Contributing to esp-shield
+# Contributing to esp-adblock
 
 Contributions are what make the open-source community such an amazing place to
 learn, inspire, and create. Any contributions you make are **greatly
@@ -11,7 +11,7 @@ create a pull request. You can also simply open an issue with the tag
 ## 🐛 Reporting Bugs / 💡 Suggesting Features
 
 Open an issue at
-[github.com/coconut-is-tasty/esp-shield/issues](https://github.com/coconut-is-tasty/esp-shield/issues)
+[github.com/coconut-is-tasty/esp-adblock/issues](https://github.com/coconut-is-tasty/esp-adblock/issues)
 and include:
 
 - Target (board / core version, e.g. XIAO ESP32-C5, esp32 core 3.3.12)
@@ -42,7 +42,7 @@ Before opening a PR, make sure:
   ```sh
   CLI="/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/arduino-cli"
   FQBN="esp32:esp32:XIAO_ESP32C5:FlashSize=8M,PartitionScheme=custom8,PSRAM=enabled"
-  "$CLI" compile --fqbn "$FQBN" --output-dir out esp-shield
+  "$CLI" compile --fqbn "$FQBN" --output-dir out esp-adblock
   ```
 - You did not commit `secrets.h`, `blocklist.bin`, `data/`, or build artifacts
   (all are covered by `.gitignore`).
@@ -54,7 +54,7 @@ Before opening a PR, make sure:
   `clang` and lets the same binary-search / parser code run on the host in
   `tests/`. Each pure-C header wraps declarations in
   `#ifdef __cplusplus extern "C" { ... } #endif`.
-- **Framework glue goes in the main sketch** (`.cpp` files / `esp-shield.ino`):
+- **Framework glue goes in the main sketch** (`.cpp` files / `esp-adblock.ino`):
   Wi-Fi, lwIP sockets, flash/partition I/O, and HTTP all live here.
 - Prefer **no dynamic allocation in the hot path**. When you do allocate (e.g.
   the LRU cache), prefer PSRAM via `heap_caps_malloc(..., MALLOC_CAP_SPIRAM)`.
